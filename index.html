@@ -257,22 +257,6 @@ ul.plain li{margin:5px 0;line-height:1.55}
       </div>
       <div class="card">
         <h2>이번 결제</h2>
-        <div class="wait-box">
-          <div class="row" style="justify-content:space-between;margin-bottom:6px">
-            <span class="small"><b>🎟 대기번호 · 순번/그룹 묶음</b> <span class="muted">(선택)</span></span>
-            <span class="small muted" id="waitMeta">순번 미지정</span>
-          </div>
-          <div class="wait-grid">
-            <input id="waitNo" type="text" inputmode="text" autocomplete="off"
-              placeholder="대기번호 또는 묶음 (예: 12, 10~12, 10,11)" oninput="renderWaitMeta()">
-            <input id="waitGroup" type="text" autocomplete="off" list="waitGroupList"
-              placeholder="그룹/조 (예: 1조, 가족A)" oninput="renderWaitMeta()">
-            <button type="button" class="btn sm q-next" onclick="fillNextQueue()">다음 순번</button>
-          </div>
-          <datalist id="waitGroupList"></datalist>
-          <div class="small warnText" id="waitBundleHint" style="margin-top:6px"></div>
-          <div class="row" id="waitQuick" style="margin-top:8px"></div>
-        </div>
         <div id="cart"><p class="muted">왼쪽에서 상품을 눌러 담으세요.</p></div>
         <div class="total"><span>합계</span><span id="cartTotal">0원</span></div>
 
@@ -380,6 +364,20 @@ ul.plain li{margin:5px 0;line-height:1.55}
     </div>
 
     <div class="card">
+      <h2>상품 정보 수정</h2>
+      <p class="small muted" style="margin-top:0">이름·판매가·바코드·안전재고·메모를 자유롭게 고칩니다. 지난 거래 기록은 그대로 두고 앞으로의 판매부터 적용됩니다. 재고 수량은 재고 조정·실사로 바꿔 주세요.</p>
+      <select id="epSel" onchange="epFill()"></select>
+      <input id="epName" type="text" placeholder="상품명" style="margin-top:8px">
+      <div class="row" style="margin-top:8px">
+        <input class="grow" id="epPrice" type="number" placeholder="판매가">
+        <input class="grow" id="epSafety" type="number" placeholder="안전재고">
+        <input class="grow" id="epBarcode" type="text" placeholder="바코드">
+      </div>
+      <input id="epMemo" type="text" placeholder="메모 (예: 업체 / 소비자가 N)" style="margin-top:8px">
+      <button class="btn primary" style="margin-top:10px" onclick="epSave()">수정 저장</button>
+    </div>
+
+    <div class="card">
       <h2>상품 삭제</h2>
       <p class="small muted" style="margin-top:0">잘못 등록했거나 더 이상 안 쓰는 상품을 지웁니다. 지난 거래 기록은 거래 시트에 그대로 남고, 상품 목록과 재고에서만 빠집니다. 되돌릴 수 없으며 수정 비밀번호가 필요합니다.</p>
       <div class="row">
@@ -397,11 +395,6 @@ ul.plain li{margin:5px 0;line-height:1.55}
         <input class="grow" id="repDate" type="date">
         <button class="btn sm" onclick="shiftDate(1)">▶</button>
         <button class="btn sm" onclick="loadReport()">조회</button>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <input class="grow" id="repQueueFilter" type="search" autocomplete="off"
-          placeholder="대기번호·순번 묶음·그룹 필터 (예: 12, 10~12, 1조)" oninput="renderReportQueueViews()">
-        <button type="button" class="btn sm" onclick="$('repQueueFilter').value='';renderReportQueueViews()">초기화</button>
       </div>
       <p class="small muted" id="archInfo" style="margin:8px 0 0"></p>
     </div>
@@ -427,12 +420,6 @@ ul.plain li{margin:5px 0;line-height:1.55}
       <div class="pair">
         <div><label class="small muted" style="display:block;margin-bottom:4px">날짜</label><input id="rcDate" type="date" style="width:100%"></div>
         <div><label class="small muted" style="display:block;margin-bottom:4px">시각</label><input id="rcTime" type="time" style="width:100%"></div>
-      </div>
-      <div class="pair" style="margin-top:8px">
-        <div><label class="small muted" style="display:block;margin-bottom:4px">대기번호 / 묶음 (선택)</label>
-          <input id="rcWaitNo" type="text" autocomplete="off" placeholder="예: 12, 10~12"></div>
-        <div><label class="small muted" style="display:block;margin-bottom:4px">그룹 / 조 (선택)</label>
-          <input id="rcWaitGroup" type="text" autocomplete="off" placeholder="예: 1조, 가족A"></div>
       </div>
       <div id="rcReason" hidden style="margin-top:10px">
         <label class="small muted" style="display:block;margin-bottom:4px">환불 사유</label>
@@ -868,6 +855,10 @@ const Demo = {
           });
           return out({payId,total,date:b.date||kstDate()});
         }
+        case 'editProduct': { const p=m[b.code]; if(!p) throw new Error('없는 상품 코드: '+b.code);
+          if(!String(b.name||'').trim()) throw new Error('상품명은 비울 수 없습니다');
+          p.name=String(b.name).trim(); if(b.price!==''&&b.price!=null) p.price=+b.price||0;
+          p.barcode=String(b.barcode||''); p.safety=(b.safety===''||b.safety==null)?null:+b.safety; p.memo=String(b.memo||''); return out({}); }
         case 'deleteProduct': {
           const p=m[b.code]; if(!p) throw new Error('없는 상품 코드: '+b.code);
           if(b.dry) return out({name:p.name, stock:p.stock, txCount:this.db.tx.filter(t=>t.code===b.code).length, po:0});
@@ -1298,7 +1289,7 @@ async function refresh(){
     if(!/비밀번호|예전 코드|구글 오류 페이지/.test(e.message)) retryTimer = setTimeout(refresh, 20000);
   }finally{ refreshing = false; }
 }
-function renderAll(){ renderDel(); renderNS(); renderPO(); renderSaleGrid(); renderCart(); renderStock(); renderInSelect(); renderToday(); renderSeedInfo(); renderQueueQuick(); renderWaitMeta(); }
+function renderAll(){ renderEP(); renderDel(); renderNS(); renderPO(); renderSaleGrid(); renderCart(); renderStock(); renderInSelect(); renderToday(); renderSeedInfo(); renderQueueQuick(); renderWaitMeta(); }
 
 /* ============ 판매 ============ */
 function matches(p, q){ q=q.trim().toLowerCase(); return !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || String(p.barcode||'').includes(q); }
@@ -1351,6 +1342,7 @@ function renderCart(){
   $('cartBar').hidden = !cnt || currentView()!=='sale';
   $('cartBarTxt').textContent = `담은 상품 ${cnt}개`; $('cartBarSum').textContent = won(total);
   $('payBtn').disabled = !codes.length;
+  const wb = $('waitBox'); if(wb) wb.hidden = !codes.some(c=>isTicket(c));   // 굿즈만 담았을 땐 대기번호 칸을 숨김
   renderWaitMeta();
 }
 
@@ -1359,8 +1351,9 @@ async function checkout(){
   if(!items.length) return;
   const method = '카드';
   const payId = newPayId();
-  const waitNo = $('waitNo') ? $('waitNo').value.trim() : '';
-  const waitGroup = $('waitGroup') ? $('waitGroup').value.trim() : '';
+  const hasTk = items.some(it=>isTicket(it.code));      // 대기번호·그룹은 체험 티켓이 있는 결제에만 기록
+  const waitNo = hasTk && $('waitNo') ? $('waitNo').value.trim() : '';
+  const waitGroup = hasTk && $('waitGroup') ? $('waitGroup').value.trim() : '';
   const q = parseQueueSpec(waitNo);
   const total = items.reduce((s,it)=>s + (state.products.find(p=>p.code===it.code)?.price||0)*it.qty, 0);
   enqueue('sale', {items, method, payId, staff: cfg.staff, waitNo, waitGroup});
@@ -1506,7 +1499,7 @@ let poAlias = LS.get('po_alias', {});
 const PO_SEED_ALIAS = {'구운빵봉제키링8cm윌크':'BB009','구운빵봉제키링8cm초코':'BB011','구운빵봉제키링8cm소시지':'BB010',
   '25cm점눈마카롱':'BB017','8cm천사브레드':'BB013','8cm천사감자칩':'BB014','25cm백팩마카롱':'BB018',
   '눈찜질팩브레드':'BB024','눈찜질팩윌크':'BB025','미니손찜질팩브레드':'BB026','미니손찜질팩윌크':'BB027',
-  '키캡키링3구':'BB028','키캡키링4구':'BB029'};
+  '키캡키링3구':'BB028','키캡키링4구':'BB029','타고가요':'BB022'};
 function poMatch(name, products){
   const n = normName(name), has = c => products.some(p=>p.code===c);
   const al = poAlias[n] || PO_SEED_ALIAS[n];
@@ -1611,7 +1604,7 @@ async function poApply(){
   const linkedRows = sel.filter(r=>r.link);
   try{
     for(const r of news){
-      await api('addProduct', {product:{code:r.code.trim(), barcode:'', name:r.name, price:r.price===''?0:r.price, stock:r.noStock?0:(r.prev||0), safety:'',
+      await api('addProduct', {product:{code:r.code.trim(), barcode:'', name:r.name, price:r.price===''?0:r.price, stock:(r.noStock||!r.arrived)?0:(r.prev||0), safety:'',
         memo:[r.vendor, r.price!==''?`소비자가 ${Number(r.price).toLocaleString('en-US')}`:''].filter(Boolean).join(' / ') + (r.noStock?' '+NOSTOCK_TAG:'')}});
       r.link = r.code.trim(); summary.added++;
     }
@@ -1704,6 +1697,38 @@ async function poDrop(id){
 }
 
 /* ============ 상품 삭제 ============ */
+/* ============ 상품 정보 수정 ============ */
+function renderEP(){
+  const el = $('epSel'); if(!el) return;
+  const cur = el.value;
+  el.innerHTML = '<option value="">수정할 상품 고르기…</option>' + state.products.map(p=>`<option value="${esc(p.code)}">${esc(p.name)} (${esc(p.code)})</option>`).join('');
+  if(cur && state.products.some(p=>p.code===cur)) el.value = cur; else epFill();
+}
+function epFill(){
+  const p = state.products.find(x=>x.code===$('epSel').value);
+  $('epName').value = p?p.name:''; $('epPrice').value = p?p.price:''; $('epSafety').value = p&&p.safety!=null?p.safety:'';
+  $('epBarcode').value = p?(p.barcode||''):''; $('epMemo').value = p?String(p.memo||'').split(NOSTOCK_TAG).join('').trim():'';
+}
+async function epSave(){
+  const code = $('epSel').value, p = state.products.find(x=>x.code===code);
+  if(!p){ toast('수정할 상품을 골라 주세요', true); return; }
+  const name = $('epName').value.trim();
+  if(!name){ toast('상품명은 비울 수 없습니다', true); return; }
+  const price = $('epPrice').value;
+  if(price!=='' && !(Number(price)>=0)){ toast('판매가를 확인해 주세요', true); return; }
+  if(outbox.some(o=>JSON.stringify(o.data||{}).includes(`"${code}"`))){
+    toast('이 상품의 저장 안 된 기록이 있습니다. 🏁 마감하기로 먼저 올린 뒤 수정해 주세요', true); return; }
+  let memo = $('epMemo').value.trim();
+  if(noStock(p) && !isTicket(p)) memo = (memo?memo+' ':'') + NOSTOCK_TAG;   // 재고 안 함 표시는 유지
+  try{
+    await api('editProduct', {code, name, price, barcode:$('epBarcode').value.trim(), safety:$('epSafety').value, memo, staff:cfg.staff});
+    await refresh();
+    toast(`${name} 수정했습니다`);
+  }catch(e){
+    if(/알 수 없는 요청/.test(e.message)) toast('Code.gs를 새 버전(v47-edit)으로 배포해 주세요', true);
+  }
+}
+
 function renderDel(){
   const el = $('delSel'); if(!el) return;
   const cur = el.value;
@@ -2132,6 +2157,7 @@ function renderRc(){
         onchange="rcSet(${i},'memo',this.value)">
     </div>`).join('');
   $('rcTotal').textContent = won(rcSum());
+  const rq = $('rcQueueBox'); if(rq) rq.hidden = !(rcLines.some(l=>l.code && isTicket(l.code)) || ($('rcWaitNo')&&$('rcWaitNo').value) || ($('rcWaitGroup')&&$('rcWaitGroup').value));
 }
 function rcAutoAmount(l){
   const p = state.products.find(x=>x.code===l.code);
