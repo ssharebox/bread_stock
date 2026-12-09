@@ -983,7 +983,7 @@ function summarize(tx, products, date){
 }
 
 /* ============ 상태 ============ */
-const state = { products: [], todayTx: [] };
+const state = { products: [], todayTx: [], loaded: false };
 let lastError = '';
 
 /* ============ 빠른 저장 ============ */
@@ -1314,6 +1314,7 @@ async function refresh(){
   }
   try{
     const r = await api('load', {}, {quiet: true});
+    state.loaded = true;
     state.serverProducts = JSON.parse(JSON.stringify(r.products || []));
     state.serverTx = r.tx || [];
     state.todayTx = JSON.parse(JSON.stringify(state.serverTx));
@@ -1578,7 +1579,13 @@ $('poFile').addEventListener('change', async e=>{
   const file = e.target.files[0]; if(!file) return;
   const out = $('poOut'); out.className='small'; out.textContent='';
   try{
-    if(!state.products.length) throw new Error('상품 목록을 아직 불러오지 못했습니다. 연결 상태를 확인해 주세요');
+    if(!state.loaded && !state.products.length){      // 시트 연결이 안 된 상태에서만 막음 (빈 새 시트는 그대로 진행 → 코드 BB001부터 자동 부여)
+      out.className='small warnText';
+      out.innerHTML = '시트에서 상품 목록을 받아오지 못했습니다. 연결을 확인하는 중…';
+      await refresh();
+      if(!state.loaded) throw new Error('구글 시트에 연결되지 않았습니다' + (lastError ? ' (' + lastError + ')' : '') + '. 설정의 웹앱 주소와 배포 권한(모든 사용자)을 확인해 주세요');
+      out.className='small'; out.textContent='';
+    }
     const wb = XLSX.read(await file.arrayBuffer(), {type:'array'});
     const ws = wb.Sheets[wb.SheetNames[0]];
     (ws['!merges']||[]).forEach(m=>{               // 병합된 칸(발송상황·업체명)은 모든 줄에 같은 값으로 채움
