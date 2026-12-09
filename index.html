@@ -217,7 +217,7 @@ ul.plain li{margin:5px 0;line-height:1.55}
   <div style="font-size:40px">🍞</div>
   <h2>브레드이발소 재고관리</h2>
   <div class="small muted">이름과 관리 비밀번호를 입력하세요</div>
-  <input id="lockName" type="text" placeholder="이름 (예: 남상우)" autocomplete="off" maxlength="20" style="letter-spacing:0;font-size:18px;margin:18px 0 0">
+  <input id="lockName" type="text" placeholder="이름 (예: 홍길동)" autocomplete="off" maxlength="20" style="letter-spacing:0;font-size:18px;margin:18px 0 0">
   <input id="lockPw" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="비밀번호" style="margin-top:8px">
   <div class="err" id="lockErr"></div>
   <button class="btn primary big" type="submit">입장</button>
@@ -620,8 +620,8 @@ const LS = {
   set(k, v){ try{ localStorage.setItem('bb_'+k, JSON.stringify(v)); }catch(e){} },
   del(k){ try{ localStorage.removeItem('bb_'+k); }catch(e){} }
 };
-const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzP4nFRB0muIG-QVx4NL4KXebMiz6OdwcQbAf_26lQP_8L2Ub9IhT83MYIxUFLlGmKvNQ/exec';
-const OLD_URLS = ['https://script.google.com/macros/s/AKfycbx5X3qqoJglYrw9bAfoDdu6pW_E_CyFLg1DjZvS_1yeOgUnvYNTLC4ZFheYGSMymifH/exec'];
+const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwDEZ2oz2NHPvcQQgsMf0MfDSht3t9BLO3ohGMxhcE0HUFKwkaq8cZPyZCr5og-qShY/exec';
+const OLD_URLS = ['https://script.google.com/macros/s/AKfycbwDEZ2oz2NHPvcQQgsMf0MfDSht3t9BLO3ohGMxhcE0HUFKwkaq8cZPyZCr5og-qShY/exec'];
 let cfg = LS.get('cfg', null) || {url:DEFAULT_URL, pin:'', staff:''};
 if(OLD_URLS.includes(cfg.url)){ cfg.url = DEFAULT_URL; LS.set('cfg', {...cfg, pin:''}); }
 const isDemo = () => !cfg.url;
