@@ -507,7 +507,7 @@ ul.plain li{margin:5px 0;line-height:1.55}
     <div class="card">
       <h2>구글 시트 연결</h2>
       <label class="small muted">Apps Script 웹 앱 URL</label>
-      <input id="cfgUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec">
+      <input id="cfgUrl" type="text" placeholder="/macros/s/.../exec">
       <label class="small muted" style="display:block;margin-top:8px">PIN</label>
       <input id="cfgPin" type="password" placeholder="관리 비밀번호 (입장할 때 입력한 값이 자동으로 쓰입니다)" disabled>
       <label class="small muted" style="display:block;margin-top:8px">담당자 이름</label>
@@ -606,8 +606,8 @@ const LS = {
   set(k, v){ try{ localStorage.setItem('bb_'+k, JSON.stringify(v)); }catch(e){} },
   del(k){ try{ localStorage.removeItem('bb_'+k); }catch(e){} }
 };
-const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzP4nFRB0muIG-QVx4NL4KXebMiz6OdwcQbAf_26lQP_8L2Ub9IhT83MYIxUFLlGmKvNQ/exec';
-const OLD_URLS = ['https://script.google.com/macros/s/AKfycbx5X3qqoJglYrw9bAfoDdu6pW_E_CyFLg1DjZvS_1yeOgUnvYNTLC4ZFheYGSMymifH/exec'];
+const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzmT8Wk2MxOdRBHvijHtImbCBVFvg_NdtIIdz8DG4mtwige0N26flIUwYvTEMdDULaQIA/exec';
+const OLD_URLS = ['https://script.google.com/macros/s/AKfycbzmT8Wk2MxOdRBHvijHtImbCBVFvg_NdtIIdz8DG4mtwige0N26flIUwYvTEMdDULaQIA/exec'];
 let cfg = LS.get('cfg', null) || {url:DEFAULT_URL, pin:'', staff:''};
 if(OLD_URLS.includes(cfg.url)){ cfg.url = DEFAULT_URL; LS.set('cfg', {...cfg, pin:''}); }
 const isDemo = () => !cfg.url;
