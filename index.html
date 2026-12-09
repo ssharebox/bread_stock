@@ -367,6 +367,7 @@ ul.plain li{margin:5px 0;line-height:1.55}
       <h2>🎁 묶음 상품 <span class="small muted" id="bunCount"></span></h2>
       <p class="small muted" style="margin-top:0">개별로 팔지 않고 “N개 고르면 묶음 가격”으로 파는 상품입니다. 판매 화면에 묶음 버튼이 생기고, 고른 상품의 재고가 각각 빠지며, 금액은 묶음 가격으로 나눠 기록됩니다. 저장·삭제에는 수정 비밀번호가 필요합니다.</p>
       <div id="bunList"></div>
+      <button class="btn" id="bunPreset" style="margin-top:8px" onclick="bunPreset()" hidden>⚡ 영양제 5종 택3 29,000원 채우기</button>
       <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
         <b id="bunFormTitle">새 묶음 만들기</b>
         <input id="bnName" type="text" placeholder="묶음 이름 (예: 영양제 택3)" style="margin-top:8px">
@@ -507,7 +508,7 @@ ul.plain li{margin:5px 0;line-height:1.55}
     <div class="card">
       <h2>구글 시트 연결</h2>
       <label class="small muted">Apps Script 웹 앱 URL</label>
-      <input id="cfgUrl" type="text" placeholder="/macros/s/.../exec">
+      <input id="cfgUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec">
       <label class="small muted" style="display:block;margin-top:8px">PIN</label>
       <input id="cfgPin" type="password" placeholder="관리 비밀번호 (입장할 때 입력한 값이 자동으로 쓰입니다)" disabled>
       <label class="small muted" style="display:block;margin-top:8px">담당자 이름</label>
@@ -606,8 +607,8 @@ const LS = {
   set(k, v){ try{ localStorage.setItem('bb_'+k, JSON.stringify(v)); }catch(e){} },
   del(k){ try{ localStorage.removeItem('bb_'+k); }catch(e){} }
 };
-const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzmT8Wk2MxOdRBHvijHtImbCBVFvg_NdtIIdz8DG4mtwige0N26flIUwYvTEMdDULaQIA/exec';
-const OLD_URLS = ['https://script.google.com/macros/s/AKfycbzmT8Wk2MxOdRBHvijHtImbCBVFvg_NdtIIdz8DG4mtwige0N26flIUwYvTEMdDULaQIA/exec'];
+const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzP4nFRB0muIG-QVx4NL4KXebMiz6OdwcQbAf_26lQP_8L2Ub9IhT83MYIxUFLlGmKvNQ/exec';
+const OLD_URLS = ['https://script.google.com/macros/s/AKfycbx5X3qqoJglYrw9bAfoDdu6pW_E_CyFLg1DjZvS_1yeOgUnvYNTLC4ZFheYGSMymifH/exec'];
 let cfg = LS.get('cfg', null) || {url:DEFAULT_URL, pin:'', staff:''};
 if(OLD_URLS.includes(cfg.url)){ cfg.url = DEFAULT_URL; LS.set('cfg', {...cfg, pin:''}); }
 const isDemo = () => !cfg.url;
@@ -1742,6 +1743,7 @@ async function poDrop(id){
 
 /* ============ 상품 삭제 ============ */
 /* ============ 묶음 상품 ============ */
+const BUN_PRESET = ['BB033','BB034','BB035','BB036','BB037'];
 let bundles = LS.get('bundles', []);
 let bunCart = [];            // 장바구니에 담은 묶음 (한 건 = 고른 상품 묶음 1세트)
 let bunCur = null, bunSel = {}, bunEdit = '';
@@ -1801,6 +1803,7 @@ function renderBun(){
       <div class="small muted">${won(b.price)} · ${b.pick}개 고르기 · 대상 ${b.codes.map(c=>esc((state.products.find(p=>p.code===c)||{}).name||c)).join(', ')}</div></div>
       <button class="btn sm" onclick="bunLoad('${esc(b.id)}')">수정</button>
       <button class="btn sm danger" onclick="bunDelete('${esc(b.id)}')">삭제</button></div>`).join('') || '<p class="small muted">아직 묶음이 없습니다.</p>';
+  const pb=$('bunPreset'); if(pb) pb.hidden = bundles.some(b=>/영양제/.test(b.name)) || !BUN_PRESET.some(c=>state.products.some(p=>p.code===c));
   bunFormList();
 }
 let bnChecked = new Set();
@@ -1809,6 +1812,13 @@ function bunFormList(){
   const q = $('bnSearch').value;
   el.innerHTML = state.products.filter(p=>!isTicket(p) && (bnChecked.has(p.code) || matches(p,q))).map(p=>`
     <label class="row" style="gap:8px;align-items:center;padding:5px 0"><input type="checkbox" style="width:auto" ${bnChecked.has(p.code)?'checked':''} onchange="bunTick('${esc(p.code)}',this.checked)"> <span>${esc(p.name)} <span class="small muted">${esc(p.code)} · ${won(p.price)}</span></span></label>`).join('');
+}
+function bunPreset(){
+  const codes = BUN_PRESET.filter(c=>state.products.some(p=>p.code===c));
+  if(!codes.length){ toast('영양제 상품(BB033~BB037)을 찾지 못했어요', true); return; }
+  bunReset(); bnChecked = new Set(codes);
+  $('bnName').value = '영양제 택3'; $('bnPrice').value = 29000; $('bnPick').value = 3; $('bnHide').checked = true;
+  bunFormList(); $('bnName').scrollIntoView({behavior:'smooth',block:'center'}); toast('채웠어요. 확인하고 저장을 눌러 주세요');
 }
 function bunTick(c,on){ if(on) bnChecked.add(c); else bnChecked.delete(c); }
 function bunReset(){
