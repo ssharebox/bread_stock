@@ -364,6 +364,27 @@ ul.plain li{margin:5px 0;line-height:1.55}
     </div>
 
     <div class="card">
+      <h2>🎁 묶음 상품 <span class="small muted" id="bunCount"></span></h2>
+      <p class="small muted" style="margin-top:0">개별로 팔지 않고 “N개 고르면 묶음 가격”으로 파는 상품입니다. 판매 화면에 묶음 버튼이 생기고, 고른 상품의 재고가 각각 빠지며, 금액은 묶음 가격으로 나눠 기록됩니다. 저장·삭제에는 수정 비밀번호가 필요합니다.</p>
+      <div id="bunList"></div>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+        <b id="bunFormTitle">새 묶음 만들기</b>
+        <input id="bnName" type="text" placeholder="묶음 이름 (예: 영양제 택3)" style="margin-top:8px">
+        <div class="row" style="margin-top:8px">
+          <input class="grow" id="bnPrice" type="number" inputmode="numeric" placeholder="묶음 가격 (예: 29000)">
+          <input class="grow" id="bnPick" type="number" inputmode="numeric" placeholder="고르는 개수 (예: 3)">
+        </div>
+        <input id="bnSearch" type="text" placeholder="묶음에 넣을 상품 찾기" style="margin-top:8px" oninput="bunFormList()">
+        <div id="bnItems" style="max-height:220px;overflow:auto;margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:4px 8px"></div>
+        <label class="row" style="margin-top:8px;gap:8px;align-items:center"><input type="checkbox" id="bnHide" checked style="width:auto"> <span>이 상품들은 개별로 팔지 않음 <span class="small muted">(판매 화면에서 묶음으로만 표시)</span></span></label>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary grow" onclick="bunSave()">저장</button>
+          <button class="btn" onclick="bunReset()">새로 입력</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>상품 정보 수정</h2>
       <p class="small muted" style="margin-top:0">이름·판매가·바코드·안전재고·메모·재고 관리 여부를 고칩니다. 저장할 때 수정 비밀번호가 필요합니다. 지난 거래 기록은 그대로 두고 앞으로의 판매부터 적용됩니다. 재고 수량은 재고 조정·실사로 바꿔 주세요.</p>
       <select id="epSel" onchange="epFill()"></select>
@@ -533,6 +554,12 @@ ul.plain li{margin:5px 0;line-height:1.55}
     <button class="btn sm" onclick="closeCam()">닫기</button></div>
   <video id="camVideo" muted playsinline></video>
   <p class="small muted" id="camMsg" style="margin:8px 0 0">바코드를 화면 가운데에 맞춰 주세요. 인식되면 삐 소리와 함께 현재 탭에 추가됩니다.</p>
+</div></div>
+<div class="modal" id="bunModal" role="dialog" aria-modal="true"><div class="box" style="width:min(460px,100%);max-height:90vh;overflow:auto">
+  <div class="row" style="margin-bottom:6px"><b class="grow" id="bunTitle" style="font-size:17px"></b><button class="btn sm" onclick="bunClose()">닫기</button></div>
+  <p class="small muted" id="bunHint" style="margin:0 0 8px"></p>
+  <div id="bunPick"></div>
+  <button class="btn primary big" id="bunAdd" style="margin-top:12px" onclick="bunAddCart()">확인</button>
 </div></div>
 <div class="modal" id="pinModal" role="dialog" aria-modal="true" aria-labelledby="pinTitle"><div class="box" style="width:min(420px,100%)">
   <div class="row" style="margin-bottom:10px"><b class="grow" id="pinTitle" style="font-size:17px">🔑 기록 수정 비밀번호</b>
@@ -818,14 +845,16 @@ const Demo = {
     const m = this.map();
     try{
       switch(b.action){
-        case 'load': return out({today: kstDate(), tx: this.db.tx.filter(t=>t.date===kstDate())});
+        case 'load': return out({today: kstDate(), tx: this.db.tx.filter(t=>t.date===kstDate()), bundles: this.db.bundles||[]});
+        case 'bundleSave': { const L=this.db.bundles||(this.db.bundles=[]); const o={id:b.id||('B'+Date.now().toString(36)),name:b.name,price:+b.price,pick:+b.pick,codes:b.codes,hide:b.hide!==false}; const i=L.findIndex(x=>x.id===o.id); if(i>=0) L[i]=o; else L.push(o); return out({bundles:L}); }
+        case 'bundleDelete': { this.db.bundles=(this.db.bundles||[]).filter(x=>x.id!==b.id); return out({bundles:this.db.bundles}); }
         case 'sale': {
           const its = this.items(b.items);
           const payId = 'P' + kstTime().replace(/\D/g,'').slice(2,8) + '-' + kstTime().replace(/\D/g,'').slice(8) + '-' + (10+Math.floor(Math.random()*90));
           const memo = formatQueueMemo(b.waitNo, b.waitGroup, b.memo);
           let total = 0;
-          its.forEach(({p,qty})=>{ p.stock-=qty; total+=p.price*qty;
-            this.tx({payId,type:'판매',code:p.code,name:p.name,qty:-qty,price:p.price,amount:p.price*qty,method:b.method,staff:b.staff,memo,waitNo:b.waitNo||'',waitGroup:b.waitGroup||''}); });
+          its.forEach(({p,qty})=>{ const src=(b.items||[]).find(x=>x.code===p.code)||{}; const amt=src.amount==null?p.price*qty:+src.amount; p.stock-=qty; total+=amt;
+            this.tx({payId,type:'판매',code:p.code,name:p.name,qty:-qty,price:p.price,amount:amt,method:b.method,staff:b.staff,memo:[src.memo||'',memo].filter(Boolean).join(' / '),waitNo:b.waitNo||'',waitGroup:b.waitGroup||''}); });
           return out({payId,total});
         }
         case 'receive':
@@ -954,7 +983,7 @@ function applyOp(op){
     d.items.forEach(it=>{ const p=find(it.code); if(!p) return;
       if(!noStock(p)) p.stock -= it.qty;
       if(op.time.slice(0,10) === kstDate()) state.todayTx.push({time:op.time, date:op.time.slice(0,10), payId:d.payId, type:'판매', code:p.code, name:p.name,
-        qty:-it.qty, price:p.price, amount:p.price*it.qty, method:d.method, staff:d.staff, memo, waitNo:d.waitNo||'', waitGroup:d.waitGroup||''}); });
+        qty:-it.qty, price:p.price, amount:(it.amount==null?p.price*it.qty:it.amount), method:d.method, staff:d.staff, memo:[it.memo||'',memo].filter(Boolean).join(' / '), waitNo:d.waitNo||'', waitGroup:d.waitGroup||''}); });
   }else if(op.action==='receive'){
     d.items.forEach(it=>{ const p=find(it.code); if(p && !noStock(p)) p.stock += it.qty; });
   }else if(op.action==='count'){
@@ -1271,6 +1300,7 @@ async function refresh(){
     state.serverTx = r.tx || [];
     state.todayTx = JSON.parse(JSON.stringify(state.serverTx));
     if(Array.isArray(r.po) && !isDemo()) poList = r.po;
+    if(Array.isArray(r.bundles)){ bundles = r.bundles; LS.set('bundles', bundles); }
     if(r.notes && r.notes.length){ toast('상품 점검: ' + r.notes.join(' / '), r.notes.some(n=>n.includes('중복'))); }
     outbox.forEach(applyOp);
     saveCache();
@@ -1290,16 +1320,22 @@ async function refresh(){
     if(!/비밀번호|예전 코드|구글 오류 페이지/.test(e.message)) retryTimer = setTimeout(refresh, 20000);
   }finally{ refreshing = false; }
 }
-function renderAll(){ renderEP(); renderDel(); renderNS(); renderPO(); renderSaleGrid(); renderCart(); renderStock(); renderInSelect(); renderToday(); renderSeedInfo(); renderQueueQuick(); renderWaitMeta(); }
+function renderAll(){ renderBun(); renderEP(); renderDel(); renderNS(); renderPO(); renderSaleGrid(); renderCart(); renderStock(); renderInSelect(); renderToday(); renderSeedInfo(); renderQueueQuick(); renderWaitMeta(); }
 
 /* ============ 판매 ============ */
 function matches(p, q){ q=q.trim().toLowerCase(); return !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || String(p.barcode||'').includes(q); }
 
 function renderSaleGrid(){
   const q = $('saleSearch').value;
-  const list = state.products.filter(p=>matches(p,q))
+  const hidden = bundleHidden();
+  const bq = bundles.filter(b=>!q || normName(b.name).includes(normName(q)));
+  const list = state.products.filter(p=>matches(p,q) && !hidden.has(p.code))
     .sort((a,b)=> rank(b) - rank(a));
-  $('saleGrid').innerHTML = list.map(p=> isTicket(p) ? `
+  $('saleGrid').innerHTML = bq.map(b=>`
+    <button class="pbtn" style="border-color:var(--accent,#c9792b)" onclick="bunOpen('${esc(b.id)}')">
+      <div class="n">🎁 ${esc(b.name)}</div>
+      <div class="m"><span>${won(b.price)}</span><span>${b.pick}개 고르기</span></div>
+    </button>`).join('') + list.map(p=> isTicket(p) ? `
     <button class="pbtn ticket" onclick="addCart('${esc(p.code)}')">
       <div class="n">🎟 ${esc(p.name.replace(/^체험 티켓 - /,''))}</div>
       <div class="m"><span>${won(p.price)}</span><span>체험 티켓</span></div>
@@ -1331,7 +1367,12 @@ function addCart(code, d=1){
 function renderCart(){
   const codes = Object.keys(cart);
   let total = 0;
-  $('cart').innerHTML = codes.length ? codes.map(c=>{
+  const bunHtml = bunCart.map((u,i)=>{ total += u.price;
+    const sum = Object.entries(u.picks).map(([c,n])=>`${esc((state.products.find(p=>p.code===c)||{}).name||c)}${n>1?'×'+n:''}`).join(', ');
+    return `<div class="cart-line"><div class="grow"><div>🎁 묶음상품(${sum})</div><div class="small muted">${esc(u.name)}</div></div>
+      <button class="btn sm danger" onclick="bunRemove(${i})">빼기</button>
+      <div class="num" style="width:78px">${won(u.price)}</div></div>`; }).join('');
+  $('cart').innerHTML = (codes.length||bunCart.length) ? bunHtml + codes.map(c=>{
     const p = state.products.find(x=>x.code===c); if(!p) return '';
     total += p.price*cart[c];
     return `<div class="cart-line"><div class="grow"><div>${esc(p.name)}</div><div class="small muted">${won(p.price)}</div></div>
@@ -1339,16 +1380,18 @@ function renderCart(){
       <div class="num" style="width:78px">${won(p.price*cart[c])}</div></div>`;
   }).join('') : '<p class="muted">왼쪽에서 상품을 눌러 담으세요.</p>';
   $('cartTotal').textContent = won(total);
-  const cnt = codes.reduce((n,c)=>n+cart[c],0);
+  const cnt = codes.reduce((n,c)=>n+cart[c],0) + bunCart.length;
   $('cartBar').hidden = !cnt || currentView()!=='sale';
   $('cartBarTxt').textContent = `담은 상품 ${cnt}개`; $('cartBarSum').textContent = won(total);
-  $('payBtn').disabled = !codes.length;
+  $('payBtn').disabled = !(codes.length || bunCart.length);
   const wb = $('waitBox'); if(wb) wb.hidden = !codes.some(c=>isTicket(c));   // 굿즈만 담았을 땐 대기번호 칸을 숨김
   renderWaitMeta();
 }
 
 async function checkout(){
   const items = Object.entries(cart).map(([code,qty])=>({code,qty}));
+  const bunLines = bunCart.length ? bunToItems(items) : null;   // 묶음이 있으면 금액을 직접 계산해 합침
+  if(bunLines) items.splice(0, items.length, ...bunLines);
   if(!items.length) return;
   const method = '카드';
   const payId = newPayId();
@@ -1356,7 +1399,7 @@ async function checkout(){
   const waitNo = hasTk && $('waitNo') ? $('waitNo').value.trim() : '';
   const waitGroup = hasTk && $('waitGroup') ? $('waitGroup').value.trim() : '';
   const q = parseQueueSpec(waitNo);
-  const total = items.reduce((s,it)=>s + (state.products.find(p=>p.code===it.code)?.price||0)*it.qty, 0);
+  const total = items.reduce((s,it)=>s + (it.amount!=null ? it.amount : (state.products.find(p=>p.code===it.code)?.price||0)*it.qty), 0);
   enqueue('sale', {items, method, payId, staff: cfg.staff, waitNo, waitGroup});
   if(waitNo || waitGroup){
     advanceQueueFromInput(waitNo, waitGroup);
@@ -1367,7 +1410,7 @@ async function checkout(){
     }
     renderWaitMeta();
   }
-  cart = {}; renderCart();
+  cart = {}; bunCart = []; renderCart();
   const qTxt = [q.label ? `대기 ${q.label}` : '', waitGroup ? `그룹 ${waitGroup}` : ''].filter(Boolean).join(' · ');
   toast(`결제 완료 ${won(total)}${qTxt ? ' · ' + qTxt : ''} · ${payId}`);
 }
@@ -1698,6 +1741,110 @@ async function poDrop(id){
 }
 
 /* ============ 상품 삭제 ============ */
+/* ============ 묶음 상품 ============ */
+let bundles = LS.get('bundles', []);
+let bunCart = [];            // 장바구니에 담은 묶음 (한 건 = 고른 상품 묶음 1세트)
+let bunCur = null, bunSel = {}, bunEdit = '';
+const bundleHidden = () => { const s = new Set(); bundles.forEach(b=>{ if(b.hide) b.codes.forEach(c=>s.add(c)); }); return s; };
+function bunOpen(id){
+  const b = bundles.find(x=>x.id===id); if(!b) return;
+  bunCur = b; bunSel = {}; bunRenderPick(); $('bunModal').classList.add('on');
+}
+function bunClose(){ $('bunModal').classList.remove('on'); bunCur = null; }
+const bunCount = () => Object.values(bunSel).reduce((a,n)=>a+n,0);
+function bunRenderPick(){
+  const b = bunCur; if(!b) return;
+  const n = bunCount();
+  $('bunTitle').textContent = `🎁 ${b.name} · ${won(b.price)}`;
+  $('bunHint').textContent = `${b.pick}개를 골라 주세요 (같은 상품 여러 개 가능) · 지금 ${n}/${b.pick}`;
+  $('bunPick').innerHTML = b.codes.map(c=>{
+    const p = state.products.find(x=>x.code===c); if(!p) return '';
+    const q = bunSel[c]||0, lack = !noStock(p) && p.stock < q;
+    return `<div class="cart-line"><div class="grow"><div>${esc(p.name)}</div><div class="small ${lack?'warnText':'muted'}">${noStock(p)?'판매만 집계':'재고 '+p.stock}${lack?' · 재고보다 많이 고름':''}</div></div>
+      <div class="qty"><button onclick="bunStep('${esc(c)}',-1)">−</button><span>${q}</span><button onclick="bunStep('${esc(c)}',1)">+</button></div></div>`;
+  }).join('') || '<p class="muted">묶음에 들어갈 상품이 없습니다</p>';
+  $('bunAdd').disabled = n !== b.pick;
+  $('bunAdd').textContent = n === b.pick ? `확인 · ${won(b.price)}` : `${b.pick-n>0 ? (b.pick-n)+'개 더 고르세요' : (n-b.pick)+'개 빼 주세요'}`;
+}
+function bunStep(c,d){
+  const n = (bunSel[c]||0)+d;
+  if(n<=0) delete bunSel[c]; else{ if(d>0 && bunCount()>=bunCur.pick) return; bunSel[c]=n; }
+  bunRenderPick();
+}
+function bunAddCart(){
+  if(!bunCur || bunCount()!==bunCur.pick) return;
+  bunCart.push({bid:bunCur.id, name:bunCur.name, price:bunCur.price, picks:Object.assign({}, bunSel)});
+  const nm = bunCur.name; bunClose(); renderCart(); toast(`묶음상품 담음 · ${nm}`);
+}
+function bunRemove(i){ bunCart.splice(i,1); renderCart(); }
+/* 묶음 금액을 고른 상품들에 나눠 담음: 정가 비율로 나누고 끝전은 마지막 상품에 */
+function bunToItems(plain){
+  const by = {};   // code → {qty, amount, memo[]}
+  const add = (code, qty, amount, memo)=>{ const o = by[code] ||= {code, qty:0, amount:0, memo:[]}; o.qty += qty; o.amount += amount; if(memo && !o.memo.includes(memo)) o.memo.push(memo); };
+  plain.forEach(it=>{ const p = state.products.find(x=>x.code===it.code); add(it.code, it.qty, (p?p.price:0)*it.qty, ''); });
+  bunCart.forEach(u=>{
+    const units = []; Object.entries(u.picks).forEach(([c,n])=>{ for(let i=0;i<n;i++) units.push(c); });
+    const w = units.map(c=>(state.products.find(x=>x.code===c)||{}).price||0);
+    const sum = w.reduce((a,x)=>a+x,0);
+    let left = u.price;
+    units.forEach((c,i)=>{
+      const amt = i===units.length-1 ? left : Math.round(u.price * (sum ? w[i]/sum : 1/units.length));
+      left -= amt; add(c, 1, amt, `묶음 ${u.name} ${u.price.toLocaleString('en-US')}원`);
+    });
+  });
+  return Object.values(by).map(o=>({code:o.code, qty:o.qty, amount:o.amount, memo:o.memo.join(' / ')}));
+}
+function renderBun(){
+  const el = $('bunList'); if(!el) return;
+  $('bunCount').textContent = bundles.length ? `${bundles.length}개` : '';
+  el.innerHTML = bundles.map(b=>`<div class="cart-line"><div class="grow"><b>${esc(b.name)}</b>
+      <div class="small muted">${won(b.price)} · ${b.pick}개 고르기 · 대상 ${b.codes.map(c=>esc((state.products.find(p=>p.code===c)||{}).name||c)).join(', ')}</div></div>
+      <button class="btn sm" onclick="bunLoad('${esc(b.id)}')">수정</button>
+      <button class="btn sm danger" onclick="bunDelete('${esc(b.id)}')">삭제</button></div>`).join('') || '<p class="small muted">아직 묶음이 없습니다.</p>';
+  bunFormList();
+}
+let bnChecked = new Set();
+function bunFormList(){
+  const el = $('bnItems'); if(!el) return;
+  const q = $('bnSearch').value;
+  el.innerHTML = state.products.filter(p=>!isTicket(p) && (bnChecked.has(p.code) || matches(p,q))).map(p=>`
+    <label class="row" style="gap:8px;align-items:center;padding:5px 0"><input type="checkbox" style="width:auto" ${bnChecked.has(p.code)?'checked':''} onchange="bunTick('${esc(p.code)}',this.checked)"> <span>${esc(p.name)} <span class="small muted">${esc(p.code)} · ${won(p.price)}</span></span></label>`).join('');
+}
+function bunTick(c,on){ if(on) bnChecked.add(c); else bnChecked.delete(c); }
+function bunReset(){
+  bunEdit=''; bnChecked=new Set(); $('bnName').value=''; $('bnPrice').value=''; $('bnPick').value=''; $('bnSearch').value=''; $('bnHide').checked=true;
+  $('bunFormTitle').textContent='새 묶음 만들기'; bunFormList();
+}
+function bunLoad(id){
+  const b = bundles.find(x=>x.id===id); if(!b) return;
+  bunEdit=id; bnChecked=new Set(b.codes); $('bnName').value=b.name; $('bnPrice').value=b.price; $('bnPick').value=b.pick; $('bnHide').checked=!!b.hide;
+  $('bunFormTitle').textContent=`묶음 수정: ${b.name}`; bunFormList(); $('bnName').scrollIntoView({behavior:'smooth',block:'center'});
+}
+async function bunSave(){
+  const name = $('bnName').value.trim(), price = Number($('bnPrice').value), pick = Number($('bnPick').value);
+  if(!name){ toast('묶음 이름을 넣어 주세요', true); return; }
+  if(!(price>0)){ toast('묶음 가격을 넣어 주세요', true); return; }
+  if(!(pick>=1)){ toast('몇 개를 고르는 묶음인지 넣어 주세요', true); return; }
+  if(!bnChecked.size){ toast('묶음에 들어갈 상품을 골라 주세요', true); return; }
+  if(bnChecked.size < pick && !confirm(`고르는 개수(${pick})보다 대상 상품(${bnChecked.size}종)이 적습니다. 같은 상품을 여러 개 고르는 방식으로 쓰시나요?`)) return;
+  const pin = await askPin(`묶음 저장: ${name}`); if(!pin) return;
+  try{
+    const r = await api('bundleSave', {id:bunEdit, name, price, pick, codes:[...bnChecked], hide:$('bnHide').checked, editPin:pin, staff:cfg.staff}, {noApply:true});
+    bundles = r.bundles || bundles; LS.set('bundles', bundles);
+    bunReset(); renderBun(); renderSaleGrid(); toast(`${name} 저장했습니다`);
+  }catch(e){ if(/알 수 없는 요청/.test(e.message)) toast('Code.gs를 새 버전(v49-bundle)으로 배포해 주세요', true); }
+}
+async function bunDelete(id){
+  const b = bundles.find(x=>x.id===id); if(!b || !confirm(`묶음 “${b.name}”을(를) 삭제할까요?\n(상품과 지난 판매 기록은 그대로입니다)`)) return;
+  const pin = await askPin(`묶음 삭제: ${b.name}`); if(!pin) return;
+  try{
+    const r = await api('bundleDelete', {id, editPin:pin, staff:cfg.staff}, {noApply:true});
+    bundles = r.bundles || bundles.filter(x=>x.id!==id); LS.set('bundles', bundles);
+    if(bunEdit===id) bunReset();
+    bunCart = bunCart.filter(u=>u.bid!==id); renderBun(); renderSaleGrid(); renderCart(); toast('삭제했습니다');
+  }catch(e){ if(/알 수 없는 요청/.test(e.message)) toast('Code.gs를 새 버전(v49-bundle)으로 배포해 주세요', true); }
+}
+
 /* ============ 상품 정보 수정 ============ */
 function renderEP(){
   const el = $('epSel'); if(!el) return;
